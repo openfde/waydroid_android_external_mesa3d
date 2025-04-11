@@ -3068,8 +3068,11 @@ bool ac_surface_override_offset_stride(const struct radeon_info *info, struct ra
                                        unsigned num_layers, unsigned num_mipmap_levels,
                                        uint64_t offset, unsigned pitch)
 {
-   if ((ac_surface_get_pitch_align(info, surf) - 1) & pitch)
+   if ((ac_surface_get_pitch_align(info, surf) - 1) & pitch) {
+#ifndef IGNORE_PITCH_ALIGN_ISSUE
       return false;
+#endif
+   }
 
    /* Require an equal pitch with metadata (DCC), mipmapping, non-linear layout (that could be
     * relaxed), or when the chip is GFX10, which is the only generation that can't override
@@ -3118,8 +3121,11 @@ bool ac_surface_override_offset_stride(const struct radeon_info *info, struct ra
    }
 
    if (offset & ((1 << surf->alignment_log2) - 1) ||
-       offset >= UINT64_MAX - surf->total_size)
+       offset >= UINT64_MAX - surf->total_size) {
+#ifndef IGNORE_PITCH_ALIGN_ISSUE
       return false;
+#endif
+   }
 
    if (surf->meta_offset)
       surf->meta_offset += offset;

@@ -39,6 +39,10 @@ MESA_VK_LIB_SUFFIX_swrast := lvp
 
 include $(CLEAR_VARS)
 
+# when is PIPE_FORMAT_R8G8_UNORM(real is yv12 in app) texture,
+# most of pitch align will fail, cause SurfaceFlinger crash
+LOCAL_CFLAGS += -DIGNORE_PITCH_ALIGN_ISSUE
+
 LOCAL_SHARED_LIBRARIES := libc libdl libdrm libm liblog libcutils libz libc++ libnativewindow libsync libhardware
 LOCAL_STATIC_LIBRARIES := libexpat libarect libelf libzstd
 LOCAL_HEADER_LIBRARIES := libnativebase_headers hwvulkan_headers
