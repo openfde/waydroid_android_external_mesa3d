@@ -1464,6 +1464,10 @@ util_format_get_plane_width(enum pipe_format format, unsigned plane,
    case PIPE_FORMAT_Y16_U16_V16_422_UNORM:
    case PIPE_FORMAT_Y16_U16V16_422_UNORM:
       return !plane ? width : (width + 1) / 2;
+#ifdef IGNORE_PITCH_ALIGN_ISSUE
+   case PIPE_FORMAT_R8G8_UNORM:
+      return (width + (256 - 1)) & (~(256 - 1));
+#endif
    default:
       return width;
    }

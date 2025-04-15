@@ -1682,10 +1682,8 @@ static struct pipe_resource *si_texture_from_winsys_buffer(struct si_screen *ssc
 
    if (ac_surface_get_plane_offset(sscreen->info.gfx_level, &tex->surface, 0, 0) +
         tex->surface.total_size > buf->size) {
-#ifndef IGNORE_PITCH_ALIGN_ISSUE
       si_texture_reference(&tex, NULL);
       return NULL;
-#endif
    }
 
    /* Displayable DCC requires an explicit flush. */
