@@ -1,0 +1,126 @@
+/*
+ * Copyright (C) 2025-2026 The Magma GPU Project
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Generated via:
+ *   https://github.com/mesonbuild/meson/tree/master/mesonbuild/convert
+ *
+ * Submit patches, do not hand-edit.
+ *
+ */
+
+
+
+cc_defaults {
+    name: "mesa_platform_virtgpu_defaults",
+    vendor: true,
+    header_libs: [
+        "mesa_gfxstream_virtgpu",
+	"mesa_src_headers",
+    ],
+}
+cc_library_headers {
+    name: "mesa_gfxstream_guest_iostream",
+    vendor: true,
+    host_supported: true,
+}
+cc_library_static {
+    name: "mesa_gfxstream_connection_manager",
+    vendor: true,
+    host_supported: true,
+}
+cc_library_shared {
+    name: "vulkan.ranchu",
+    vendor: true,
+    host_supported: true,
+}
+cc_library_headers {
+    name: "mesa_gfxstream_virtgpu",
+    vendor: true,
+    host_supported: true,
+    export_include_dirs: [
+        "src/gfxstream/guest/platform/include",
+    ],
+}
+cc_library_headers {
+    name: "mesa_src_headers",
+    vendor_available: true,
+    host_supported: true,
+    export_include_dirs: [
+        "src",
+    ],
+}
+cc_library_headers {
+    name: "mesa_gfxstream_aemu_headers",
+    vendor: true,
+    host_supported: true,
+    export_include_dirs: [
+        "src/gfxstream/aemu/include",
+    ],
+}
+cc_library_static {
+    name: "mesa_goldfish_address_space",
+    vendor: true,
+    host_supported: true,
+    export_include_dirs: ["src/gfxstream/guest/GoldfishAddressSpace/include"],
+    target: {
+        host: {
+            compile_multilib: "64",
+        },
+    },
+}
+cc_library_static {
+    name: "mesa_gfxstream_guest_android",
+    vendor: true,
+    host_supported: true,
+    export_include_dirs: ["src/gfxstream/guest/android/include"],
+    target: {
+        host: {
+            compile_multilib: "64",
+        },
+    },
+}
+cc_library_static {
+     name: "mesa_util",
+     vendor: true,
+     host_supported: true,
+}
+cc_library_static {
+     name: "mesa_util_c11",
+     vendor: true,
+     host_supported: true,
+}
+cc_library_static {
+     name: "mesa_platform_virtgpu",
+     vendor: true,
+     host_supported: true,
+}
+cc_library_headers {
+     name: "virtgpu_kumquat_ffi_headers_mesa3d",
+     vendor: true,
+     host_supported: true,
+     export_include_dirs: [
+         "src/virtio/virtgpu_kumquat_ffi/include",
+     ],
+}
+cc_library_headers {
+    name: "mesa_gfxstream_guest_android_headers",
+    vendor: true,
+    host_supported: true,
+    export_include_dirs: [
+        "src/gfxstream/guest/android",
+    ],
+}
+filegroup {
+    name: "vk_api_xml",
+    srcs: [
+        "VERSION",
+    ],
+}
+python_binary_host {
+    name: "vk_icd_py_binary",
+    main: "src/gallium/tools/trace/dump.py",
+    srcs: [
+        "src/gallium/tools/trace/dump.py",
+    ],
+}
