@@ -105,7 +105,7 @@ struct etna_cmd_stream *etna_cmd_stream_new(struct etna_pipe *pipe,
 	}
 
 	/* allocate even number of 32-bit words */
-	size = ALIGN(size, 2);
+	size = align(size, 2);
 
 	stream->base.buffer = malloc(size * sizeof(uint32_t));
 	if (!stream->base.buffer) {
@@ -230,7 +230,8 @@ void etna_cmd_stream_flush(struct etna_cmd_stream *stream, int in_fence_fd,
 	if (gpu->dev->use_softpin)
 		req.flags |= ETNA_SUBMIT_SOFTPIN;
 
-	if (stream->offset == priv->offset_end_of_context_init && !out_fence_fd)
+	if (stream->offset == priv->offset_end_of_context_init && !out_fence_fd &&
+	    !priv->submit.nr_pmrs)
 		is_noop = true;
 
 	if (likely(!is_noop)) {
