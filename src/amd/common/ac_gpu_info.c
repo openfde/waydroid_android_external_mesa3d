@@ -276,7 +276,7 @@ ac_fill_compiler_info(struct radeon_info *info, const struct drm_amdgpu_info_dev
       out->sgpr_alloc_granularity = 8;
    }
 
-   if (device_info && device_info->num_shader_visible_vgprs) {
+   if (info->drm_minor >= 45 && device_info && device_info->num_shader_visible_vgprs) {
       /* The Gfx10 VGPR count is in Wave32, so divide it by 2 for Wave64.
        * Gfx6-9 numbers are in Wave64. CDNA also includes Accumulation VGPRs.
        */
@@ -339,7 +339,7 @@ ac_fill_compiler_info(struct radeon_info *info, const struct drm_amdgpu_info_dev
 
    out->has_3d_cube_border_color_mipmap = info->has_graphics || info->family == CHIP_MI100;
 
-   out->conformant_trunc_coord = device_info &&
+   out->conformant_trunc_coord = info->drm_minor >= 52 && device_info &&
                                  device_info->ids_flags & AMDGPU_IDS_FLAGS_CONFORMANT_TRUNC_COORD;
 
    out->has_attr_ring = info->gfx_level >= GFX11;
@@ -458,7 +458,7 @@ ac_fill_hw_ip_info(struct radeon_info *info, const struct drm_amdgpu_info_device
    }
 
    /* Gfx6-8 don't set ip_discovery_version. */
-   if (ip_info->ip_discovery_version) {
+   if (info->drm_minor >= 48 && ip_info->ip_discovery_version) {
       info->ip[ip_type].ver_major = (ip_info->ip_discovery_version >> 16) & 0xff;
       info->ip[ip_type].ver_minor = (ip_info->ip_discovery_version >> 8) & 0xff;
       info->ip[ip_type].ver_rev = ip_info->ip_discovery_version & 0xff;
@@ -526,7 +526,15 @@ ac_fill_memory_info(struct radeon_info *info, const struct drm_amdgpu_info_devic
    info->max_tcc_blocks = device_info->num_tcc_blocks;
    if (info->gfx_level >= GFX10) {
       info->tcc_cache_line_size = info->gfx_level >= GFX12 ? 256 : 128;
-      info->num_tcc_blocks = info->max_tcc_blocks - util_bitcount64(device_info->tcc_disabled_mask);
+      if (info->drm_minor >= 35) {
+         info->num_tcc_blocks = info->max_tcc_blocks - util_bitcount64(device_info->tcc_disabled_mask);
+      } else {
+         /* This is a hack, but it's all we can do without a kernel upgrade. */
+         info->num_tcc_blocks = info->vram_size_kb / (512 * 1024);
+         if (info->num_tcc_blocks > info->max_tcc_blocks)
+            info->num_tcc_blocks /= 2;
+      }
+
    } else {
       if (!info->has_graphics && info->family >= CHIP_MI200)
          info->tcc_cache_line_size = 128;
@@ -538,7 +546,7 @@ ac_fill_memory_info(struct radeon_info *info, const struct drm_amdgpu_info_devic
 
    /* Firmware wrongly reports 0 bytes of MALL being present on Navi33.
     * Work around this by manually computing cache sizes. */
-   if (info->gfx_level >= GFX11 && info->family != CHIP_NAVI33) {
+   if (info->gfx_level >= GFX11 && info->drm_minor >= 52 && info->family != CHIP_NAVI33) {
       info->tcp_cache_size = device_info->tcp_cache_size * 1024;
       info->l1_cache_size = device_info->gl1c_cache_size * 1024;
       info->l2_cache_size = device_info->gl2c_cache_size * 1024;
@@ -1005,6 +1013,7 @@ void ac_fill_feature_info(struct radeon_info *info, const struct drm_amdgpu_info
    info->has_sparse_image_standard_3d = info->gfx_level >= GFX9;
    info->has_sparse_unaligned_mip_size = info->gfx_level >= GFX7;
 
+   info->has_gang_submit = info->drm_minor >= 49;
    info->has_gpuvm_fault_query = info->drm_minor >= 55;
    info->has_tmz_support = device_info->ids_flags & AMDGPU_IDS_FLAGS_TMZ;
    info->uses_kernel_cu_mask = false; /* Not implemented in the kernel. */
@@ -1086,6 +1095,8 @@ void ac_fill_feature_info(struct radeon_info *info, const struct drm_amdgpu_info
     */
    info->gfx12_supports_dcc_write_compress_disable = info->gfx_level >= GFX12 && info->drm_minor >= 60;
 
+   info->has_stable_pstate = info->drm_minor >= 45;
+
    /* AMDGPU 3.59+ clears VRAM on allocations by default. */
    info->has_default_zerovram_support = info->drm_minor >= 59;
 
@@ -1118,7 +1129,8 @@ void ac_fill_hw_info(struct radeon_info *info, const struct drm_amdgpu_info_devi
    info->max_sa_per_se = device_info->num_shader_arrays_per_engine;
    info->num_cu_per_sh = device_info->num_cu_per_sh;
    info->enabled_rb_mask = device_info->enabled_rb_pipes_mask;
-   info->enabled_rb_mask |= (uint64_t)device_info->enabled_rb_pipes_mask_hi << 32;
+   if (info->drm_minor >= 52)
+      info->enabled_rb_mask |= (uint64_t)device_info->enabled_rb_pipes_mask_hi << 32;
 
    info->memory_freq_mhz_effective *= ac_memory_ops_per_clock(info->vram_type);
 
@@ -1140,9 +1152,11 @@ void ac_fill_hw_info(struct radeon_info *info, const struct drm_amdgpu_info_devi
    info->cp_sdma_ge_use_system_memory_scope = info->gfx_level == GFX12;
    info->cp_dma_use_L2 = info->gfx_level >= GFX7 && !info->cp_sdma_ge_use_system_memory_scope;
 
-   info->sqc_inst_cache_size = device_info->sqc_inst_cache_size * 1024;
-   info->sqc_scalar_cache_size = device_info->sqc_data_cache_size * 1024;
-   info->num_sqc_per_wgp = device_info->num_sqc_per_wgp;
+   if (info->drm_minor >= 52) {
+      info->sqc_inst_cache_size = device_info->sqc_inst_cache_size * 1024;
+      info->sqc_scalar_cache_size = device_info->sqc_data_cache_size * 1024;
+      info->num_sqc_per_wgp = device_info->num_sqc_per_wgp;
+   }
 
    /* LDS is 64KB per CU (4 SIMDs on GFX6-9, which is 16KB per SIMD).
     *
@@ -1235,7 +1249,8 @@ void ac_fill_hw_info(struct radeon_info *info, const struct drm_amdgpu_info_devi
        * displayable DCC doesn't regress bigger chips in the same way.
        */
       info->use_display_dcc_with_retile_blit = info->num_cu > 4;
-   } else if (info->gfx_level == GFX9 && !info->has_dedicated_vram) {
+   } else if (info->gfx_level == GFX9 && !info->has_dedicated_vram &&
+              info->drm_minor >= 31) {
       if (info->max_render_backends == 1) {
          info->use_display_dcc_unaligned = true;
       } else {
@@ -1402,9 +1417,9 @@ ac_query_gpu_info(int fd, void *dev_p, struct radeon_info *info,
    assert(info->drm_major == 3);
    info->is_amdgpu = true;
 
-   if (info->drm_minor < 54) {
+   if (info->drm_minor < 27) {
       fprintf(stderr, "amdgpu: DRM version is %u.%u.%u, but this driver is "
-                      "only compatible with 3.54.0 (kernel 6.6+) or later.\n",
+                      "only compatible with 3.27.0 (kernel 4.20+) or later.\n",
               info->drm_major, info->drm_minor, info->drm_patchlevel);
       return AC_QUERY_GPU_INFO_FAIL;
    }
@@ -1515,10 +1530,12 @@ ac_query_gpu_info(int fd, void *dev_p, struct radeon_info *info,
       return AC_QUERY_GPU_INFO_FAIL;
    }
 
-   ac_drm_query_video_caps_info(dev, AMDGPU_INFO_VIDEO_CAPS_DECODE,
-                                sizeof(info->dec_caps), &(info->dec_caps));
-   ac_drm_query_video_caps_info(dev, AMDGPU_INFO_VIDEO_CAPS_ENCODE,
+   if (info->drm_minor >= 41) {
+      ac_drm_query_video_caps_info(dev, AMDGPU_INFO_VIDEO_CAPS_DECODE,
+                                 sizeof(info->dec_caps), &(info->dec_caps));
+      ac_drm_query_video_caps_info(dev, AMDGPU_INFO_VIDEO_CAPS_ENCODE,
                                 sizeof(info->enc_caps), &(info->enc_caps));
+   }
 
    if (!ac_identify_chip(info, &device_info))
       return AC_QUERY_GPU_INFO_UNIMPLEMENTED_HW;
@@ -1549,7 +1566,8 @@ ac_query_gpu_info(int fd, void *dev_p, struct radeon_info *info,
     * with AMDGPU_GEM_CREATE_DISCARDABLE.
     */
    info->discardable_allows_big_page = info->gfx_level >= GFX10_3 && info->gfx_level < GFX12 &&
-                                       info->has_dedicated_vram;
+                                       info->has_dedicated_vram &&
+                                       info->drm_minor >= 47;
 
    /* Compute the scratch WAVESIZE granularity in bytes. */
    info->scratch_wavesize_granularity_shift = info->gfx_level >= GFX11 ? 8 : 10;
@@ -1568,32 +1586,36 @@ ac_query_gpu_info(int fd, void *dev_p, struct radeon_info *info,
    info->max_gflops = (info->gfx_level >= GFX11 ? 256 : 128) * info->num_cu * info->max_gpu_freq_mhz / 1000;
    info->memory_bandwidth_gbps = DIV_ROUND_UP(info->memory_freq_mhz_effective * info->memory_bus_width / 8, 1000);
 
-   info->pcie_gen = device_info.pcie_gen;
-   info->pcie_num_lanes = device_info.pcie_num_lanes;
+   info->has_pcie_bandwidth_info = info->drm_minor >= 51;
 
-   /* Source: https://en.wikipedia.org/wiki/PCI_Express#History_and_revisions */
-   switch (info->pcie_gen) {
-   case 1:
-      info->pcie_bandwidth_mbps = info->pcie_num_lanes * 0.25 * 1024;
-      break;
-   case 2:
-      info->pcie_bandwidth_mbps = info->pcie_num_lanes * 0.5 * 1024;
-      break;
-   case 3:
-      info->pcie_bandwidth_mbps = info->pcie_num_lanes * 0.985 * 1024;
-      break;
-   case 4:
-      info->pcie_bandwidth_mbps = info->pcie_num_lanes * 1.969 * 1024;
-      break;
-   case 5:
-      info->pcie_bandwidth_mbps = info->pcie_num_lanes * 3.938 * 1024;
-      break;
-   case 6:
-      info->pcie_bandwidth_mbps = info->pcie_num_lanes * 7.563 * 1024;
-      break;
-   case 7:
-      info->pcie_bandwidth_mbps = info->pcie_num_lanes * 15.125 * 1024;
-      break;
+   if (info->has_pcie_bandwidth_info) {
+      info->pcie_gen = device_info.pcie_gen;
+      info->pcie_num_lanes = device_info.pcie_num_lanes;
+
+      /* Source: https://en.wikipedia.org/wiki/PCI_Express#History_and_revisions */
+      switch (info->pcie_gen) {
+      case 1:
+         info->pcie_bandwidth_mbps = info->pcie_num_lanes * 0.25 * 1024;
+         break;
+      case 2:
+         info->pcie_bandwidth_mbps = info->pcie_num_lanes * 0.5 * 1024;
+         break;
+      case 3:
+         info->pcie_bandwidth_mbps = info->pcie_num_lanes * 0.985 * 1024;
+         break;
+      case 4:
+         info->pcie_bandwidth_mbps = info->pcie_num_lanes * 1.969 * 1024;
+         break;
+      case 5:
+         info->pcie_bandwidth_mbps = info->pcie_num_lanes * 3.938 * 1024;
+         break;
+      case 6:
+         info->pcie_bandwidth_mbps = info->pcie_num_lanes * 7.563 * 1024;
+         break;
+      case 7:
+         info->pcie_bandwidth_mbps = info->pcie_num_lanes * 15.125 * 1024;
+         break;
+      }
    }
 
    /* The number of IBs per submit isn't infinite, it depends on the IP type
@@ -1967,8 +1989,9 @@ void ac_print_gpu_info(FILE *f, const struct radeon_info *info, int fd)
    if (info->ip[AMD_IP_VCN_JPEG].num_queues)
       fprintf(f, "    jpeg_decode = %u\n", info->ip[AMD_IP_VCN_JPEG].num_instances);
 
-   if (info->ip[AMD_IP_VCN_DEC].num_queues || info->ip[AMD_IP_VCN_UNIFIED].num_queues
-       || info->ip[AMD_IP_VCE].num_queues || info->ip[AMD_IP_UVD].num_queues) {
+   if ((info->drm_minor >= 41) &&
+       (info->ip[AMD_IP_VCN_DEC].num_queues || info->ip[AMD_IP_VCN_UNIFIED].num_queues
+       || info->ip[AMD_IP_VCE].num_queues || info->ip[AMD_IP_UVD].num_queues)) {
       char max_res_dec[64] = {0}, max_res_enc[64] = {0};
       char codec_str[][8] = {
          [AMDGPU_INFO_VIDEO_CAPS_CODEC_IDX_MPEG2] = "mpeg2",
@@ -2006,6 +2029,8 @@ void ac_print_gpu_info(FILE *f, const struct radeon_info *info, int fd)
    fprintf(f, "    has_vm_always_valid = %u\n", info->has_vm_always_valid);
    fprintf(f, "    has_eqaa_surface_allocator = %u\n", info->has_eqaa_surface_allocator);
    fprintf(f, "    has_sparse = %u\n", info->has_sparse);
+   fprintf(f, "    has_stable_pstate = %u\n", info->has_stable_pstate);
+   fprintf(f, "    has_gang_submit = %u\n", info->has_gang_submit);
    fprintf(f, "    has_gpuvm_fault_query = %u\n", info->has_gpuvm_fault_query);
    fprintf(f, "    has_kernelq_reg_shadowing = %u\n", info->has_kernelq_reg_shadowing);
    fprintf(f, "    has_default_zerovram_support = %u\n", info->has_default_zerovram_support);
