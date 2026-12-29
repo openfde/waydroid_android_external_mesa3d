@@ -19,6 +19,7 @@
 #include "sfn_virtualvalues.h"
 
 #include <sstream>
+#include <vector>
 
 namespace r600 {
 
@@ -350,20 +351,19 @@ CopyPropFwdVisitor::visit(AluInstr *instr)
    }
 
 
-   auto ii = dest->uses().begin();
-   auto ie = dest->uses().end();
+   /* replace_source() calls del_use() on dest, erasing from dest->uses()
+    * while we walk it (libc++ may also invalidate end(), issue #7931);
+    * AluGroup::replace_source() can erase several uses at once. Snapshot
+    * the set first so no iterator into it is incremented after erase.
+    */
+   std::vector<Instr *> uses(dest->uses().begin(), dest->uses().end());
 
    auto mov_block_id = instr->block_id();
 
-   /** libc++ seems to invalidate the end iterator too if a std::set is
-    *  made empty by an erase operation,
-    *  https://gitlab.freedesktop.org/mesa/mesa/-/issues/7931
-    */
-   while(ii != ie && !dest->uses().empty()) {
-      auto i = *ii;
+   for (auto i : uses) {
+      if (dest->uses().find(i) == dest->uses().end())
+         continue;
       auto target_block_id = i->block_id();
-
-      ++ii;
       /* SSA can always be propagated, registers only in the same block
        * and only if they are assigned in the same block */
       bool dest_can_propagate = dest->has_flag(Register::ssa);
